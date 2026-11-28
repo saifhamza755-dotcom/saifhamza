@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\College;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AccountCredentialsMailer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class PlatformAccountRequestController extends Controller
 {
+    public function __construct(private readonly AccountCredentialsMailer $credentialsMailer) {}
+
     /** يستقبل طلب حساب من الزائر ويحفظه للمراجعة الإدارية. */
     public function store(Request $request): JsonResponse
     {
@@ -94,9 +97,20 @@ class PlatformAccountRequestController extends Controller
             return [$item, $user];
         });
 
+        $emailSent = $this->credentialsMailer->send(
+            $user,
+            $data['password'],
+            'تم اعتماد طلب حسابك وإنشاء حسابك في المنصة.'
+        );
+        $this->audit($request, $emailSent ? 'account_requests.credentials_email_sent' : 'account_requests.credentials_email_failed', $item, [
+            'user_id' => $user->id,
+            'recipient' => $user->email,
+        ]);
+
         return response()->json([
             'request' => $this->data($item->fresh()),
             'userId' => $user->id,
+            'emailSent' => $emailSent,
             'message' => 'تم اعتماد الطلب وإنشاء حساب المستخدم.',
         ]);
     }

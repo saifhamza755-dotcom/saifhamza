@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\University;
 use App\Models\User;
 use App\Models\UserAssignment;
+use App\Services\AccountCredentialsMailer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class PlatformDirectoryController extends Controller
 {
+    public function __construct(private readonly AccountCredentialsMailer $credentialsMailer) {}
+
     /** يجلب الهيكل المؤسسي والمستخدمين المرئيين حسب صلاحية المستخدم الحالي. */
     public function index(Request $request): JsonResponse
     {
@@ -76,7 +79,19 @@ class PlatformDirectoryController extends Controller
             return $user;
         });
 
-        return response()->json(['user' => $this->userData($user->load('activeAssignments.role'))], 201);
+        $emailSent = $this->credentialsMailer->send(
+            $user,
+            $data['password'],
+            'تم إنشاء حسابك في المنصة.'
+        );
+        $this->audit($request, $emailSent ? 'users.credentials_email_sent' : 'users.credentials_email_failed', $user, [
+            'recipient' => $user->email,
+        ]);
+
+        return response()->json([
+            'user' => $this->userData($user->load('activeAssignments.role')),
+            'emailSent' => $emailSent,
+        ], 201);
     }
 
     /** يعدل بيانات الحساب والتكليف المعروض دون حذف التكليفات الأخرى للمستخدم. */
@@ -214,6 +229,15 @@ class PlatformDirectoryController extends Controller
         $data = $request->validate(['password' => ['required', 'string', 'min:8']]);
         $user->update(['password' => $data['password'], 'must_change_password' => true]);
         $this->audit($request, 'users.password_reset', $user);
+
+        $emailSent = $this->credentialsMailer->send(
+            $user,
+            $data['password'],
+            'تمت إعادة تعيين كلمة المرور الخاصة بك من قبل مسؤول النظام.'
+        );
+        $this->audit($request, $emailSent ? 'users.credentials_email_sent' : 'users.credentials_email_failed', $user, [
+            'recipient' => $user->email,
+        ]);
 
         return response()->json(['message' => 'تم تعيين كلمة المرور المؤقتة.']);
     }

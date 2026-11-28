@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Mail\AccountCredentialsMail;
 use App\Models\AccountRequest;
 use App\Models\College;
 use App\Models\University;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class PlatformAccountRequestTest extends TestCase
@@ -16,6 +18,7 @@ class PlatformAccountRequestTest extends TestCase
     public function test_admin_can_approve_request_and_create_scoped_user(): void
     {
         $this->seed();
+        Mail::fake();
         $admin = User::where('username', 'admin')->firstOrFail();
         $university = University::firstOrFail();
         $college = College::where('university_id', $university->id)->firstOrFail();
@@ -56,6 +59,9 @@ class PlatformAccountRequestTest extends TestCase
             'action' => 'account_requests.approved',
             'target_id' => $accountRequest->id,
         ]);
+        Mail::assertSent(AccountCredentialsMail::class, function (AccountCredentialsMail $mail) use ($user): bool {
+            return $mail->hasTo($user->email) && $mail->temporaryPassword === 'Temporary@123';
+        });
     }
 
     public function test_admin_can_reject_request_with_reason(): void

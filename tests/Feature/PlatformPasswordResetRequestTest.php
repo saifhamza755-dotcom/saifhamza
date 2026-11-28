@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Mail\AccountCredentialsMail;
 use App\Models\PasswordResetRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class PlatformPasswordResetRequestTest extends TestCase
@@ -29,6 +31,7 @@ class PlatformPasswordResetRequestTest extends TestCase
     public function test_admin_processes_request_with_temporary_password(): void
     {
         $this->seed();
+        Mail::fake();
         $admin = User::where('username', 'admin')->firstOrFail();
         $user = User::where('username', 'college')->firstOrFail();
         $item = PasswordResetRequest::create([
@@ -58,6 +61,9 @@ class PlatformPasswordResetRequestTest extends TestCase
             'action' => 'password_reset_requests.processed',
             'target_id' => $item->id,
         ]);
+        Mail::assertSent(AccountCredentialsMail::class, function (AccountCredentialsMail $mail) use ($user): bool {
+            return $mail->hasTo($user->email) && $mail->temporaryPassword === 'Temporary@456';
+        });
     }
 
     public function test_admin_rejects_request_with_reason(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\PasswordResetRequest;
 use App\Models\User;
+use App\Services\AccountCredentialsMailer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class PlatformPasswordResetRequestController extends Controller
 {
+    public function __construct(private readonly AccountCredentialsMailer $credentialsMailer) {}
+
     /** ينشئ طلب استعادة وصول من الصفحة العامة دون كشف وجود الحساب للزائر. */
     public function store(Request $request): JsonResponse
     {
@@ -49,7 +52,7 @@ class PlatformPasswordResetRequestController extends Controller
             'reviewNote' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        $item = DB::transaction(function () use ($data, $passwordResetRequest, $request) {
+        [$item, $user] = DB::transaction(function () use ($data, $passwordResetRequest, $request) {
             $item = PasswordResetRequest::whereKey($passwordResetRequest->id)->lockForUpdate()->firstOrFail();
             $this->ensurePending($item);
             $user = User::where('username', $item->account)
@@ -75,11 +78,22 @@ class PlatformPasswordResetRequestController extends Controller
                 'user_id' => $user->id,
             ]);
 
-            return $item;
+            return [$item, $user];
         });
+
+        $emailSent = $this->credentialsMailer->send(
+            $user,
+            $data['password'],
+            'تمت معالجة طلب إعادة تعيين كلمة المرور الخاص بك.'
+        );
+        $this->audit($request, $emailSent ? 'password_reset_requests.credentials_email_sent' : 'password_reset_requests.credentials_email_failed', $item, [
+            'user_id' => $user->id,
+            'recipient' => $user->email,
+        ]);
 
         return response()->json([
             'request' => $this->data($item->fresh()),
+            'emailSent' => $emailSent,
             'message' => 'تم تعيين كلمة مرور مؤقتة للحساب.',
         ]);
     }
