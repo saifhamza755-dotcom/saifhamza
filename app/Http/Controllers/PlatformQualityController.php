@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\College;
 use App\Models\EvaluationCycle;
 use App\Models\Indicator;
 use App\Models\Standard;
@@ -141,6 +142,7 @@ class PlatformQualityController extends Controller
             'start' => ['required', 'date'], 'end' => ['required', 'date', 'after:start'],
             'versionId' => ['required', 'string'],
             'universityIds' => ['required', 'array', 'min:1'], 'universityIds.*' => ['string'],
+            'collegeIds' => ['nullable', 'array', 'min:1'], 'collegeIds.*' => ['string'],
         ]);
         $versionId = $this->numericId($data['versionId'], 'v');
         $version = StandardsVersion::whereKey($versionId)->where('status', 'active')->firstOrFail();
@@ -151,17 +153,28 @@ class PlatformQualityController extends Controller
             throw ValidationException::withMessages(['universityIds' => 'كل جامعة مشاركة يجب أن تكون نشطة وتحتوي على كلية نشطة.']);
         }
 
-        $cycle = DB::transaction(function () use ($data, $version, $universities, $request) {
+        // عند اختيار كليات محددة لا تُدرج بقية كليات الجامعة في الدورة.
+        $selectedCollegeIds = collect($data['collegeIds'] ?? [])
+            ->map(fn ($id) => $this->numericId($id, 'c'))
+            ->unique()
+            ->values();
+        $colleges = $selectedCollegeIds->isEmpty()
+            ? $universities->flatMap->colleges
+            : College::where('active', true)->whereIn('id', $selectedCollegeIds)->get();
+        if ($colleges->count() !== ($selectedCollegeIds->isEmpty() ? $colleges->count() : $selectedCollegeIds->count())
+            || $colleges->contains(fn (College $college) => ! $universityIds->contains($college->university_id))) {
+            throw ValidationException::withMessages(['collegeIds' => 'اختر كليات نشطة تابعة للجامعات المشاركة فقط.']);
+        }
+
+        $cycle = DB::transaction(function () use ($data, $version, $universities, $colleges, $request) {
             $cycle = EvaluationCycle::create([
                 'name' => $data['name'], 'code' => $data['code'], 'starts_on' => $data['start'],
                 'ends_on' => $data['end'], 'status' => 'draft',
                 'standards_version_id' => $version->id, 'created_by' => $request->user()->id,
             ]);
             $cycle->universities()->attach($universities->pluck('id'));
-            foreach ($universities as $university) {
-                foreach ($university->colleges as $college) {
-                    $cycle->colleges()->attach($college->id, ['university_id' => $university->id]);
-                }
+            foreach ($colleges as $college) {
+                $cycle->colleges()->attach($college->id, ['university_id' => $college->university_id]);
             }
             $this->audit($request, 'cycles.created', $cycle);
 

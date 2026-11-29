@@ -61,7 +61,7 @@ class PlatformQualityTest extends TestCase
         $created = $this->actingAs($central)->postJson(route('platform.api.quality.cycles.store'), [
             'name' => 'دورة الاعتماد 2027', 'code' => 'QA-2027',
             'start' => '2027-01-01', 'end' => '2027-12-31',
-            'versionId' => 'v'.$version->id, 'universityIds' => ['u1'],
+            'versionId' => 'v'.$version->id, 'universityIds' => ['u1'], 'collegeIds' => ['c1'],
         ])->assertCreated()
             ->assertJsonPath('cycle.status', 'مسودة')
             ->assertJsonPath('cycle.universityIds.0', 'u1');
@@ -73,7 +73,7 @@ class PlatformQualityTest extends TestCase
             ->assertOk();
 
         $this->assertDatabaseHas('evaluation_cycles', ['id' => $cycleId, 'status' => 'closed']);
-        $this->assertDatabaseCount('evaluation_cycle_college', 3);
+        $this->assertDatabaseCount('evaluation_cycle_college', 1);
     }
 
     public function test_college_cannot_modify_standards_or_cycles(): void
