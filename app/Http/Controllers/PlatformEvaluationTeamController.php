@@ -32,8 +32,20 @@ class PlatformEvaluationTeamController extends Controller
         }
 
         $teamRows = $teams->get();
+        // تعرض الإدارة المركزية حسابات المقيمين النشطة؛ فلا تعتمد الواجهة على قائمة المستخدمين المحمية.
+        $availableEvaluators = $central
+            ? User::query()
+                ->where('active', true)
+                ->whereHas('activeAssignments.role', fn ($query) => $query->where('key', 'evaluator'))
+                ->orderBy('name')
+                ->get()
+            : collect();
 
         return response()->json([
+            'availableEvaluators' => $availableEvaluators->map(fn (User $evaluator) => [
+                'id' => $evaluator->id,
+                'label' => $evaluator->name.' ('.$evaluator->username.')',
+            ])->values(),
             'evaluators' => $profiles->map(fn ($profile) => [
                 'userId' => $profile->user_id, 'employerId' => $profile->employer_university_id ? 'u'.$profile->employer_university_id : '',
                 'specialty' => $profile->specialty ?? '',
@@ -52,13 +64,16 @@ class PlatformEvaluationTeamController extends Controller
         abort_unless($request->user()->hasRole('central'), 403);
         $data = $request->validate([
             'userId' => ['required', 'integer', Rule::exists('users', 'id')],
-            'employerId' => ['required', 'string'], 'specialty' => ['nullable', 'string', 'max:255'],
+            'employerId' => ['nullable', 'string'], 'specialty' => ['nullable', 'string', 'max:255'],
         ]);
         $user = User::findOrFail($data['userId']);
         abort_unless($user->active && $user->hasRole('evaluator'), 422, 'الحساب ليس مقيمًا نشطًا.');
-        $employerId = $this->numericId($data['employerId'], 'u');
-        University::findOrFail($employerId);
-        if (EvaluationTeam::where('university_id', $employerId)->whereHas('members', fn ($query) => $query->whereKey($user->id))->exists()) {
+        // يسمح للمقيم المستقل بعدم ربطه بجامعة؛ أما اختيار جامعة فيبقي فحص التعارض قائمًا.
+        $employerId = blank($data['employerId'] ?? null) ? null : $this->numericId($data['employerId'], 'u');
+        if ($employerId) {
+            University::findOrFail($employerId);
+        }
+        if ($employerId && EvaluationTeam::where('university_id', $employerId)->whereHas('members', fn ($query) => $query->whereKey($user->id))->exists()) {
             throw ValidationException::withMessages(['employerId' => 'جهة العمل تتعارض مع تكليف قائم.']);
         }
         $profile = EvaluatorProfile::updateOrCreate(['user_id' => $user->id], [
