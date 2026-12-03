@@ -39,6 +39,7 @@ class DatabaseSeeder extends Seeder
 
         $permissions = collect([
             ['key' => 'users.manage', 'name_ar' => 'إدارة المستخدمين', 'group' => 'identity'],
+            ['key' => 'roles.manage', 'name_ar' => 'إدارة الأدوار والصلاحيات', 'group' => 'identity'],
             ['key' => 'institutions.manage', 'name_ar' => 'إدارة الهيكل المؤسسي', 'group' => 'institutions'],
             ['key' => 'standards.manage', 'name_ar' => 'إدارة المعايير والمؤشرات', 'group' => 'quality'],
             ['key' => 'cycles.manage', 'name_ar' => 'إدارة دورات التقييم', 'group' => 'quality'],
@@ -57,7 +58,7 @@ class DatabaseSeeder extends Seeder
         });
 
         $rolePermissions = [
-            'admin' => ['users.manage', 'audit.view'],
+            'admin' => ['users.manage', 'roles.manage', 'audit.view'],
             'central' => ['institutions.manage', 'standards.manage', 'cycles.manage', 'university_reports.manage', 'evaluation.manage', 'improvement.manage', 'accreditation.decide', 'audit.view'],
             'university' => ['institutions.manage', 'university_reports.manage', 'improvement.manage'],
             'college' => ['self_assessment.manage', 'evidence.manage', 'improvement.manage'],

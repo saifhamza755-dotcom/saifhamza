@@ -33,7 +33,7 @@ class PlatformSessionController extends Controller
         $request->session()->regenerate(false);
         /** @var User $user */
         $user = $request->user();
-        $assignments = $user->activeAssignments()->with(['role', 'university', 'college'])->get();
+        $assignments = $user->activeAssignments()->with(['role.permissions', 'university', 'college'])->get();
         $assignment = $assignments->first();
 
         if (! $assignment) {
@@ -64,6 +64,7 @@ class PlatformSessionController extends Controller
                 'email' => $user->email,
                 'phone' => $user->phone,
                 'role' => $assignment->role->key,
+                'permissions' => $assignment->role->permissions->pluck('key')->values(),
                 'universityId' => $assignment->university_id ? 'u'.$assignment->university_id : '',
                 'collegeId' => $assignment->college_id ? 'c'.$assignment->college_id : '',
                 'mustChange' => $user->must_change_password,

@@ -11,7 +11,7 @@ class PlatformController extends Controller
     public function __invoke(Request $request): View
     {
         $user = $request->user();
-        $assignments = $user?->activeAssignments()->with(['role', 'university', 'college'])->get() ?? collect();
+        $assignments = $user?->activeAssignments()->with(['role.permissions', 'university', 'college'])->get() ?? collect();
         $assignment = $assignments->first();
         if ($assignment && ! $request->session()->has('active_assignment_id')) {
             $request->session()->put('active_assignment_id', $assignment->id);
@@ -23,6 +23,7 @@ class PlatformController extends Controller
             'email' => $user->email,
             'phone' => $user->phone,
             'role' => $assignment->role->key,
+            'permissions' => $assignment->role->permissions->pluck('key')->values(),
             'universityId' => $assignment->university_id ? 'u'.$assignment->university_id : '',
             'collegeId' => $assignment->college_id ? 'c'.$assignment->college_id : '',
             'mustChange' => $user->must_change_password,
@@ -62,6 +63,7 @@ class PlatformController extends Controller
                 'accountRequestsUrl' => url('/platform/api/account-requests'),
                 'passwordResetRequestsUrl' => url('/platform/api/password-reset-requests'),
                 'profileUrl' => url('/platform/api/profile'),
+                'rolesUrl' => url('/platform/api/roles'),
                 'csrfToken' => csrf_token(),
                 'sessionExpired' => (bool) $request->session()->get('session_expired'),
             ],

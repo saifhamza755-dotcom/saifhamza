@@ -21,6 +21,7 @@ use App\Http\Controllers\PlatformExternalEvaluationController;
 use App\Http\Controllers\PlatformImprovementController;
 use App\Http\Controllers\PlatformPasswordResetRequestController;
 use App\Http\Controllers\PlatformProfileController;
+use App\Http\Controllers\PlatformRoleController;
 use App\Http\Controllers\PlatformQualityController;
 use App\Http\Controllers\PlatformReportController;
 use App\Http\Controllers\PlatformSessionController;
@@ -52,6 +53,10 @@ Route::middleware('auth')->prefix('platform/api')->name('platform.api.')->group(
     Route::get('/account-requests', [PlatformAccountRequestController::class, 'index'])->name('account-requests.index');
     Route::get('/password-reset-requests', [PlatformPasswordResetRequestController::class, 'index'])->name('password-reset-requests.index');
     Route::get('/directory', [PlatformDirectoryController::class, 'index'])->name('directory');
+    Route::middleware('permission:roles.manage')->group(function () {
+        Route::get('/roles', [PlatformRoleController::class, 'index'])->name('roles.index');
+        Route::put('/roles/{role}', [PlatformRoleController::class, 'update'])->name('roles.update');
+    });
     // عمليات الهوية الحساسة: الحسابات وكلمات المرور والتكليفات.
     Route::middleware('permission:users.manage')->group(function () {
         Route::post('/account-requests/{accountRequest}/approve', [PlatformAccountRequestController::class, 'approve'])->name('account-requests.approve');
