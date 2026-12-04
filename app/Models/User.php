@@ -106,6 +106,11 @@ class User extends Authenticatable
     /** يتحقق من صلاحية الدور الفعّال قبل تنفيذ أي عملية محمية. */
     public function hasPermission(string $permission): bool
     {
+        // إبقاء صلاحيات الإدارة الأساسية متاحة لمسؤول النظام.
+        if (in_array($permission, ['users.manage', 'roles.manage', 'audit.view'], true) && $this->hasRole('admin')) {
+            return true;
+        }
+
         $assignments = $this->activeAssignments();
         if ($assignmentId = $this->ownedSelectedAssignmentId()) {
             $assignments->whereKey($assignmentId);
